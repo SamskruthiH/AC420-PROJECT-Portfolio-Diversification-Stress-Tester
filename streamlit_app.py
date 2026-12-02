@@ -8,17 +8,24 @@ import yfinance as yf
 from scipy.cluster.hierarchy import linkage, leaves_list
 from scipy.spatial.distance import squareform
 
+# Sets up the page layout, title, and appearance of the application
 st.set_page_config(page_title='Portfolio Diversification Stress Tester', page_icon='📊', layout='wide')
 st.title('Portfolio Diversification Stress Tester')
 st.caption('Explore portfolio concentration, return correlations, volatility, and historical drawdowns. Educational use only.')
 
+# Assumes 252 trading days per year to annualize daily financial calculations
 TRADING_DAYS = 252
+# Defines historical market downturns that users can select for stress testing
 STRESS_WINDOWS = {
     'COVID-19 selloff (Feb–Mar 2020)': ('2020-02-19', '2020-03-23'),
     '2022 bear market (Jan–Oct 2022)': ('2022-01-03', '2022-10-12'),
-    'Custom range': None,
+    'Custom range': None, # Stores downloaded price data for one hour to avoid repeated API requests
 }
 
+
+
+
+# Stores downloaded price data for one hour to avoid repeated API requests
 @st.cache_data(ttl=3600, show_spinner=False)
 def download_prices(tickers, start, end):
     raw = yf.download(list(tickers), start=start, end=end, auto_adjust=True, progress=False, threads=False)
@@ -34,20 +41,23 @@ def download_prices(tickers, start, end):
     return prices.reindex(columns=list(tickers)).apply(pd.to_numeric, errors='coerce')
 
 @st.cache_data(ttl=86400, show_spinner=False)
-def fetch_sectors(tickers):
+def fetch_sectors(tickers): # Defines a function that retrieves the industry sector of each selected stock
     sectors = {}
     for ticker in tickers:
         try:
             sectors[ticker] = yf.Ticker(ticker).info.get('sector') or 'Unknown'
-        except Exception:
+        except Exception: # Labels the sector as Unknown if the information cannot be retrieved
             sectors[ticker] = 'Unknown'
     return sectors
 
+
+
+# Creates a sidebar where users can customize their portfolio and analysis settings
 with st.sidebar:
     st.header('Portfolio setup')
     ticker_text = st.text_input('Stock tickers (comma-separated)', 'AAPL, MSFT, JNJ, JPM')
     tickers = list(dict.fromkeys(x.strip().upper() for x in ticker_text.split(',') if x.strip()))
-    if not 2 <= len(tickers) <= 12:
+    if not 2 <= len(tickers) <= 12: 	# Ensures users enter between 2 and 12 unique stocks
         st.error('Enter 2 to 12 distinct stock tickers.')
         st.stop()
     st.caption('Adjust weights below; values are normalized to 100%.')
@@ -55,6 +65,7 @@ with st.sidebar:
     for ticker in tickers:
         raw_weights[ticker] = st.number_input(f'{ticker} weight', min_value=0.0, max_value=100.0,
                                               value=round(100 / len(tickers), 2), step=1.0, key=f'weight_{ticker}')
+# Creates a place to store the portfolio weight assigned to each stock
     if sum(raw_weights.values()) <= 0:
         st.error('At least one stock must have a positive weight.')
         st.stop()
@@ -70,18 +81,21 @@ with st.sidebar:
     st.caption('Upload a CSV with columns ticker,sector. Do not upload restricted WRDS records to a public repository.')
     sector_file = st.file_uploader('Sector mapping CSV', type=['csv'])
 
+
+
+# Establishes the start and end dates based on the user's selected analysis period
 end_date = pd.Timestamp.today().normalize() + pd.Timedelta(days=1)
 start_date = end_date - pd.DateOffset(years=int(lookback[:-1]))
 # Fetch enough history for portfolio analysis and historical stress tests independently.
 with st.spinner('Downloading historical prices...'):
     prices = download_prices(tuple(tickers + ([benchmark] if benchmark not in tickers else [])),
                              start_date.strftime('%Y-%m-%d'), end_date.strftime('%Y-%m-%d'))
-if prices.empty:
+if prices.empty:      # Stops the analysis if no historical price data is available
     st.error('No price data returned. Check the ticker symbols or retry later.')
     st.stop()
 
 missing = [ticker for ticker in tickers if ticker not in prices or prices[ticker].dropna().empty]
-if missing:
+if missing:          # Identifies stocks that do not have available historical price data
     st.error('No data found for: ' + ', '.join(missing))
     st.stop()
 
@@ -90,33 +104,41 @@ asset_prices = prices[tickers].dropna(how='any')
 if len(asset_prices) < 65:
     st.error('Not enough overlapping price history. Try different tickers.')
     st.stop()
+# Requires at least 65 overlapping price observations for the analysis
+
+# Calculates daily stock returns using the percentage change in historical prices
 returns = asset_prices.pct_change().dropna()
-w = weights.reindex(tickers).to_numpy()
-covariance = returns.cov().to_numpy() * TRADING_DAYS
-portfolio_vol = float(np.sqrt(max(w @ covariance @ w, 0)))
-portfolio_daily = returns @ w   # constant-weight daily-rebalanced portfolio
-portfolio_growth = (1 + portfolio_daily).cumprod()
+w = weights.reindex(tickers).to_numpy()      # Converts portfolio weights into a NumPy array in the same order as the selected stocks
+covariance = returns.cov().to_numpy() * TRADING_DAYS     # Calculates the covariance matrix and annualizes it using 252 trading days
+portfolio_vol = float(np.sqrt(max(w @ covariance @ w, 0)))      # Calculates annualized portfolio volatility using stock weights and the covariance matrix
+portfolio_daily = returns @ w        # Calculates daily portfolio returns by multiplying each stock's return by its assigned weight
+portfolio_growth = (1 + portfolio_daily).cumprod()        # Calculates cumulative portfolio growth by compounding daily returns
 annual_return = float((portfolio_growth.iloc[-1] ** (TRADING_DAYS / len(portfolio_daily))) - 1)
 stock_vols = pd.Series(np.sqrt(np.diag(covariance)), index=tickers)
-if portfolio_vol > 0:
+if portfolio_vol > 0:     # Measures how much each individual stock contributes to total portfolio volatility
     component_risk = pd.Series(w * (covariance @ w) / portfolio_vol, index=tickers)
     risk_share = component_risk / portfolio_vol
 else:
     risk_share = pd.Series(0.0, index=tickers)
-drawdown = portfolio_growth / portfolio_growth.cummax() - 1
+drawdown = portfolio_growth / portfolio_growth.cummax() - 1    # Measures how much the portfolio has declined from its previous highest value
 
+# Extracts historical prices for the selected market benchmark
 benchmark_prices = prices[benchmark].dropna() if benchmark in prices else pd.Series(dtype=float)
 benchmark_returns = benchmark_prices.pct_change().dropna()
 common = pd.concat([portfolio_daily.rename('portfolio'), benchmark_returns.rename('benchmark')], axis=1).dropna()
+# Calculates portfolio beta to measure its sensitivity to movements in the selected market benchmark
 beta = (common['portfolio'].cov(common['benchmark']) / common['benchmark'].var()) if len(common) > 10 and common['benchmark'].var() > 0 else np.nan
 
 st.caption(f'Analysis uses {asset_prices.index.min():%b %d, %Y} to {asset_prices.index.max():%b %d, %Y} • All returns are historical, not forecasts.')
-a,b,c,d = st.columns(4)
+a,b,c,d = st.columns(4)      # Displays the four main portfolio performance and risk metrics side by side
 a.metric('Annualized volatility', f'{portfolio_vol:.1%}')
 b.metric('Annualized historical return', f'{annual_return:.1%}')
 c.metric('Maximum drawdown', f'{drawdown.min():.1%}')
 d.metric(f'Beta vs {benchmark}', f'{beta:.2f}' if np.isfinite(beta) else 'N/A')
 
+
+
+# Creates the risk overview section of the application
 risk_tab, diversification_tab, stress_tab, data_tab = st.tabs(['Risk overview', 'Diversification & sectors', 'Stress testing', 'Data & methodology'])
 with risk_tab:
     left, right = st.columns(2)
@@ -137,6 +159,10 @@ with risk_tab:
                           'Share of portfolio volatility': risk_share})
     st.dataframe(stats.style.format('{:.1%}'), width='stretch')
 
+
+
+
+# Creates the diversification section to evaluate relationships between stocks and sector exposure
 with diversification_tab:
     corr = returns.corr()
     st.subheader('Return correlation heatmap')
@@ -176,6 +202,10 @@ with diversification_tab:
                     width='stretch')
     st.caption('Sector concentration is descriptive; cross-sector correlations also matter.')
 
+
+
+
+# Creates the stress testing section to evaluate portfolio performance during historical market downturns
 with stress_tab:
     st.subheader('Historical market downturn simulation')
     scenario = st.selectbox('Choose scenario', list(STRESS_WINDOWS))
@@ -211,6 +241,10 @@ with stress_tab:
                                labels={'x':'Ticker', 'y':'Historical return'}, title='Stock returns during scenario'), width='stretch')
     st.caption('Simulation assumes daily rebalancing to selected weights, no trading costs, and no taxes. It is a historical scenario, not a forecast.')
 
+
+
+
+# Creates a section explaining the data sources, financial formulas, machine learning methodology, and limitations
 with data_tab:
     st.markdown('''**Data:** Yahoo Finance historical adjusted prices via `yfinance`, updated when the 1-hour cache expires. Optional WRDS-derived sector mapping CSV.\n\n**Portfolio model:** Daily simple returns; annualized covariance = daily covariance × 252; annualized volatility = square root of weighted covariance. Component risk contribution uses each holding’s covariance with the portfolio, weighted and scaled by total volatility.\n\n**Beta:** Covariance of portfolio and benchmark daily returns divided by benchmark daily return variance.\n\n**Clustering:** Average-linkage agglomerative hierarchical clustering using correlation distance `sqrt(2 × (1 − correlation))`.\n\n**Limitations:** Historical relationships can change. Stocks with missing overlapping price history may be excluded from analysis dates; survivorship bias and data-vendor gaps are possible. Do not treat these metrics as investment advice.''')
     st.download_button('Download analyzed daily returns (CSV)', returns.to_csv().encode('utf-8'),
