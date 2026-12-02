@@ -57,6 +57,7 @@ def fetch_sectors(tickers): # Defines a function that retrieves the industry sec
 with st.sidebar:
     st.header('Portfolio setup')
     ticker_text = st.text_input('Stock tickers (comma-separated)', 'AAPL, MSFT, JNJ, JPM')
+    st.caption('Enter 2 to 12 unique stock tickers, separated by commas.')
     tickers = list(dict.fromkeys(x.strip().upper() for x in ticker_text.split(',') if x.strip()))
     if not 2 <= len(tickers) <= 12: 	# Ensures users enter between 2 and 12 unique stocks
         st.error('Enter 2 to 12 distinct stock tickers.')
@@ -120,6 +121,7 @@ with st.sidebar:
     
     lookback = st.selectbox('Analysis period', ['2y', '5y', '10y'], index=1) # Allows users to select their historical analysis period and market benchmark for beta
     benchmark = st.text_input('Benchmark for beta', value='SPY').strip().upper()
+    st.caption('The benchmark is used to measure how sensitive your portfolio is to market movements. Default: SPY represents the S&P 500.')
     if not benchmark:
         st.error('Enter a benchmark ticker.')
         st.stop()
@@ -202,11 +204,23 @@ with risk_tab:
         fig.update_xaxes(tickformat='.0%')
         st.plotly_chart(fig, width='stretch')
     st.info('Risk contributions sum to 100%. A negative contribution means a holding reduces overall variance in this historical sample.')
+    # Identifies the stock contributing the most to overall portfolio risk
+    if portfolio_vol > 0:
+        highest_risk_stock = risk_share.idxmax()
+        highest_risk_share = risk_share[highest_risk_stock]
+        highest_risk_weight = weights[highest_risk_stock]
+
+        st.subheader('Portfolio risk insight')
+        st.info(
+            f'{highest_risk_stock} accounts for '
+            f'{highest_risk_weight:.2%} of your portfolio but '
+            f'contributes {highest_risk_share:.1%} of its total risk.'
+        )
     # Displays a table comparing portfolio weights, individual stock volatility, and contributions to overall risk
     st.subheader('Stock-level risk')
     stats = pd.DataFrame({'Portfolio weight': weights, 'Annualized volatility': stock_vols,
                           'Share of portfolio volatility': risk_share})
-    st.dataframe(stats.style.format('{:.1%}'), width='stretch')
+    st.dataframe(stats.style.format('{:.2%}'), width='stretch', height=35 * (len(tickers) + 1) + 10)
 
 
 
@@ -259,6 +273,14 @@ with diversification_tab:
 with stress_tab:
     st.subheader('Historical market downturn simulation') # Allows users to select a historical market downturn or have their own stress testing period
     scenario = st.selectbox('Choose scenario', list(STRESS_WINDOWS))
+    # Allows users to enter a hypothetical initial investment amount
+    initial_investment = st.number_input(
+        'Initial investment ($)',
+        min_value=1.0,
+        value=10000.0,
+        step=100.0,
+        format='%.2f'
+    )
     if scenario == 'Custom range':
         start_stress = st.date_input('Start date', value=pd.Timestamp('2022-01-03').date())
         end_stress = st.date_input('End date', value=pd.Timestamp('2022-10-12').date())
@@ -281,16 +303,37 @@ with stress_tab:
         performance = performance[~performance.index.duplicated(keep='last')]
         scenario_return = performance.iloc[-1] - 1
         scenario_drawdown = (performance / performance.cummax() - 1).min()
-        x,y = st.columns(2)
+        # Calculates the ending investment value and total dollar gain or loss
+        ending_value = initial_investment * performance.iloc[-1]
+        dollar_change = ending_value - initial_investment
+
+        # Displays percentage returns and dollar-based performance metrics
+        x, y, z, q = st.columns(4)
         x.metric('Return over selected period', f'{scenario_return:.1%}')
         y.metric('Worst drawdown within period', f'{scenario_drawdown:.1%}')
-        # Visualizes portfolio performance over time and compares individual stock returns during the scenario
-        fig = px.line(performance.rename('Portfolio growth').reset_index().rename(columns={'index':'Date'}),
-                      x='Date', y='Portfolio growth', title='Growth of $1 invested at start')
+        z.metric('Ending portfolio value', f'${ending_value:,.2f}')
+        q.metric('Historical gain / loss', f'${dollar_change:,.2f}')
+
+        # Converts portfolio growth into dollar values based on the initial investment
+        portfolio_value = performance * initial_investment
+
+        fig = px.line(
+            portfolio_value.rename('Portfolio value').reset_index().rename(columns={'index': 'Date'}),
+            x='Date',
+            y='Portfolio value',
+            title=f'Performance of an initial ${initial_investment:,.2f} investment'
+        )
+        fig.update_yaxes(tickprefix='$', tickformat=',.0f')
         st.plotly_chart(fig, width='stretch')
         individual = ((1 + sr).prod() - 1).rename('Historical return').sort_values()
-        st.plotly_chart(px.bar(x=individual.index, y=individual.values,
-                               labels={'x':'Ticker', 'y':'Historical return'}, title='Stock returns during scenario'), width='stretch')
+        fig = px.bar(
+            x=individual.index,
+            y=individual.values,
+            labels={'x': 'Ticker', 'y': 'Historical return'},
+            title='Stock returns during scenario'
+        )
+        fig.update_yaxes(tickformat='.0%')
+        st.plotly_chart(fig, width='stretch')
     st.caption('Simulation assumes daily rebalancing to selected weights, no trading costs, and no taxes. It is a historical scenario, not a forecast.')
 
 
