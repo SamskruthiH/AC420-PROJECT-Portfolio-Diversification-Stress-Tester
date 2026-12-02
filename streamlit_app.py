@@ -60,17 +60,63 @@ with st.sidebar:
     if not 2 <= len(tickers) <= 12: 	# Ensures users enter between 2 and 12 unique stocks
         st.error('Enter 2 to 12 distinct stock tickers.')
         st.stop()
-    st.caption('Adjust weights below; values are normalized to 100%.')
+    st.subheader('Portfolio weights (%)')
+    st.caption('Select all your stocks before adjusting the weights. Adding or removing stocks will reset the allocation to equal weights.')
+
+    # Calculates an equal starting weight for each stock
+    equal_weight = round(100 / len(tickers), 2)
+
+    # Resets all weights when stocks are added or removed
+    if st.session_state.get('previous_tickers') != tickers:
+        for ticker in tickers:
+            st.session_state[f'weight_{ticker}'] = equal_weight
+
+        # Adjusts the last weight to account for rounding
+        st.session_state[f'weight_{tickers[-1]}'] = round(
+            100 - equal_weight * (len(tickers) - 1), 2
+        )
+        st.session_state['previous_tickers'] = tickers.copy()
+
+    # Allows users to manually reset their portfolio to equal weights
+    if st.button('Reset to equal weights'):
+        for ticker in tickers:
+            st.session_state[f'weight_{ticker}'] = equal_weight
+
+        st.session_state[f'weight_{tickers[-1]}'] = round(
+            100 - equal_weight * (len(tickers) - 1), 2
+        )
+
+    # Creates an editable percentage input for each stock
     raw_weights = {}
     for ticker in tickers:
-        raw_weights[ticker] = st.number_input(f'{ticker} weight', min_value=0.0, max_value=100.0,
-                                              value=round(100 / len(tickers), 2), step=1.0, key=f'weight_{ticker}')
-# Creates a place to store the portfolio weight assigned to each stock
-    if sum(raw_weights.values()) <= 0:
-        st.error('At least one stock must have a positive weight.')
+        raw_weights[ticker] = st.number_input(
+            f'{ticker} weight (%)',
+            min_value=0.0,
+            max_value=100.0,
+            step=1.0,
+            format='%.2f',
+            key=f'weight_{ticker}'
+        )
+
+    # Calculates and displays the total portfolio weight
+    total_weight = round(sum(raw_weights.values()), 2)
+    st.metric('Total portfolio weight', f'{total_weight:.2f}%')
+
+    # Checks whether the portfolio weights add up to 100%
+    if total_weight > 100:
+        st.error(f'Reduce your weights by {total_weight - 100:.2f} percentage points.')
         st.stop()
-    weights = pd.Series(raw_weights, dtype=float)
-    weights /= weights.sum()
+
+    elif total_weight < 100:
+        st.warning(f'You still have {100 - total_weight:.2f}% to allocate.')
+        st.stop()
+
+    else:
+        st.success('Portfolio weights add up to 100%.')
+
+    # Converts percentages into decimals for financial calculations
+    weights = pd.Series(raw_weights, dtype=float) / 100
+    
     lookback = st.selectbox('Analysis period', ['2y', '5y', '10y'], index=1)
     benchmark = st.text_input('Benchmark for beta', value='SPY').strip().upper()
     if not benchmark:
