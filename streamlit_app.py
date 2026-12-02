@@ -19,7 +19,7 @@ TRADING_DAYS = 252
 STRESS_WINDOWS = {
     'COVID-19 selloff (Feb–Mar 2020)': ('2020-02-19', '2020-03-23'),
     '2022 bear market (Jan–Oct 2022)': ('2022-01-03', '2022-10-12'),
-    'Custom range': None, # Stores downloaded price data for one hour to avoid repeated API requests
+    'Custom range': None, 
 }
 
 
@@ -126,7 +126,7 @@ drawdown = portfolio_growth / portfolio_growth.cummax() - 1    # Measures how mu
 benchmark_prices = prices[benchmark].dropna() if benchmark in prices else pd.Series(dtype=float)
 benchmark_returns = benchmark_prices.pct_change().dropna()
 common = pd.concat([portfolio_daily.rename('portfolio'), benchmark_returns.rename('benchmark')], axis=1).dropna()
-# Calculates portfolio beta to measure its sensitivity to movements in the selected market benchmark
+# Calculates how sensitive the portfolio is to movements in the selected market benchmark (SPY is the default).
 beta = (common['portfolio'].cov(common['benchmark']) / common['benchmark'].var()) if len(common) > 10 and common['benchmark'].var() > 0 else np.nan
 
 st.caption(f'Analysis uses {asset_prices.index.min():%b %d, %Y} to {asset_prices.index.max():%b %d, %Y} • All returns are historical, not forecasts.')
