@@ -93,7 +93,7 @@ with st.sidebar:
             f'{ticker} weight (%)',
             min_value=0.0,
             max_value=100.0,
-            step=1.0,
+            step=0.01,
             format='%.2f',
             key=f'weight_{ticker}'
         )
