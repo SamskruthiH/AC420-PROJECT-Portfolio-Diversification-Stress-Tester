@@ -188,7 +188,12 @@ d.metric(f'Beta vs {benchmark}', f'{beta:.2f}' if np.isfinite(beta) else 'N/A')
 
 
 # Organizes the app into four tabs for different types of portfolio analysis
-risk_tab, diversification_tab, stress_tab, data_tab = st.tabs(['Risk overview', 'Diversification & sectors', 'Stress testing', 'Data & methodology']) 
+risk_tab, diversification_tab, stress_tab, data_tab, source_tab = st.tabs([
+    'Risk overview',
+    'Diversification & sectors',
+    'Stress testing',
+    'Data, Methodology, and Definitions',
+    'Python Source Code']) 
 # Creates the risk overview section of the application
 with risk_tab:
     left, right = st.columns(2)
@@ -341,7 +346,55 @@ with stress_tab:
 
 # Creates a section explaining the data sources, financial formulas, machine learning methodology, and limitations
 with data_tab:
-    st.markdown('''**Data:** Yahoo Finance historical adjusted prices via `yfinance`, updated when the 1-hour cache expires. Optional WRDS-derived sector mapping CSV.\n\n**Portfolio model:** Daily simple returns; annualized covariance = daily covariance × 252; annualized volatility = square root of weighted covariance. Component risk contribution uses each holding’s covariance with the portfolio, weighted and scaled by total volatility.\n\n**Beta:** Covariance of portfolio and benchmark daily returns divided by benchmark daily return variance.\n\n**Clustering:** Average-linkage agglomerative hierarchical clustering using correlation distance `sqrt(2 × (1 − correlation))`.\n\n**Limitations:** Historical relationships can change. Stocks with missing overlapping price history may be excluded from analysis dates; survivorship bias and data-vendor gaps are possible. Do not treat these metrics as investment advice.''')
+    st.markdown('''**Data:** Yahoo Finance historical adjusted prices via `yfinance`, updated when the 1-hour cache expires. Optional WRDS-derived sector mapping CSV.
+
+**Portfolio model:** Daily simple returns; annualized covariance = daily covariance × 252; annualized volatility = square root of weighted covariance. Component risk contribution uses each holding’s covariance with the portfolio, weighted and scaled by total volatility.
+
+**Clustering:** Average-linkage agglomerative hierarchical clustering using correlation distance `sqrt(2 × (1 − correlation))`.
+
+**Limitations:** Historical relationships can change. Stocks with missing overlapping price history may be excluded from analysis dates; survivorship bias and data-vendor gaps are possible. Do not treat these metrics as investment advice.''')
+
     # Allows users to download historical daily stock returns as a CSV file for further analysis
     st.download_button('Download analyzed daily returns (CSV)', returns.to_csv().encode('utf-8'),
                        file_name='portfolio_daily_returns.csv', mime='text/csv')
+
+    # Displays the key financial definitions
+    st.subheader('Key Definitions')
+
+    st.markdown("""
+    **Diversification:** A portfolio is diversified when it is made up of stocks
+    that are not perfectly correlated with one another. Thus, idiosyncratic risk
+    of the portfolio is lower than if holding any of the individual constituent
+    stocks, since a movement in one could be offset by movements in the other
+    stocks in the portfolio.
+
+    **Beta:** The ratio of how sensitive a stock’s/portfolio’s return is to
+    changes in the return of the market at large (mathematically, the covariance
+    of the returns of the stock and the market divided by the variance of the
+    return of the market).
+
+    **Correlation:** The degree to which the returns of 2 stocks move in unison
+    (statistically, the strength of the direction of the linear relationship
+    between stock A and stock B).
+
+    **Annualized Volatility:** Dispersion of the fluctuations away from the
+    average return within a year.
+
+    **Maximum Drawdown:** Observed historical maximum loss on a stock/portfolio
+    over a given period from peak to trough.
+    """)
+
+
+# Displays the complete Python source code of the application
+with source_tab:
+    st.subheader('Application Python Source Code')
+    st.caption('Complete source code used to run this portfolio diversification application.')
+
+    try:
+        with open(__file__, 'r', encoding='utf-8') as source_file:
+            source_code = source_file.read()
+
+        st.code(source_code, language='python', line_numbers=True)
+
+    except Exception as exc:
+        st.error(f'Unable to display source code: {exc}')
