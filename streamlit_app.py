@@ -428,9 +428,9 @@ with attribution_tab:
     st.subheader('2. AC420 Lecture Coding Resources')
 
     st.markdown("""
-    - **Lectures 15 and 16 - Equity Valuation Notebook:** Applied the techniques of importing Pandas and yfinance, prompting users for stock ticker symbols, and accessing company information through Yahoo Finance. The ticker input was adapted using AI to accommodate multiple stocks in Streamlit.
-    - **Lectures 16 and 17 - Comparable Market Ratios Notebook:** Adapted the technique of looping through multiple stock tickers, retrieving company-specific information using `yf.Ticker().info`, and implementing `try` and `except` statements for error handling. This technique was applied to retrieve sector classifications rather than valuation information.
-    - **Lecture 17 - CAPM and Fama-French Regression Notebook:** Applied the Pandas techniques of importing CSV files using `pd.read_csv()` and renaming DataFrame columns using `.rename()`. These techniques were incorporated into the optional sector mapping upload and data preparation for visualizations.
+    - **Lectures 15 and 16 - Equity Valuation:** Applied the techniques of importing Pandas and yfinance, prompting users for stock ticker symbols, and accessing company information through Yahoo Finance. The ticker input was adapted using AI to accommodate multiple stocks.
+    - **Lectures 16 and 17 - Comparable Market Ratios:** Adapted the technique of looping through multiple stock tickers, retrieving company-specific information using `yf.Ticker().info`, and implementing `try` and `except` statements for error handling. This technique was applied to retrieve sector classifications rather than valuation information.
+    - **Lecture 17 - CAPM and Fama-French Regression:** Applied the Pandas techniques of importing CSV files using `pd.read_csv()` and renaming DataFrame columns using `.rename()`. These techniques were incorporated into the optional sector mapping upload and data preparation for visualizations.
     """)
 
     st.subheader('3. Open-Source Libraries & Documentation')
